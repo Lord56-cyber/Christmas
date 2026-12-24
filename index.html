@@ -226,7 +226,22 @@ h1 em, h2 em { color: var(--gold); font-weight: 400; }
 .music-status { min-height: 38px; margin: 13px 0 0; color: var(--gold-bright); font-size: .7rem; line-height: 1.55; }
 .music-credit { margin: 14px 0 0; color: #929e90; font-size: .66rem; }
 @media (max-width: 700px) { .music-section { padding: 72px 0 78px; } .music-card { grid-template-columns: 1fr; gap: 25px; padding: 22px; } .music-player { padding: 19px; } }
-    </style>
+    .movie-section { padding: 98px 0 106px; background: radial-gradient(ellipse at 50% 25%, rgba(84, 105, 117, .2), transparent 58%), #0e211d; border-block: 1px solid rgba(247, 240, 226, .12); }
+.movie-wrap { width: min(1000px, calc(100% - 48px)); margin-inline: auto; }
+.movie-screen { position: relative; overflow: hidden; border: 1px solid rgba(239, 200, 117, .38); background: #101b31; box-shadow: 0 24px 80px rgba(0,0,0,.32); }
+#christmas-movie-canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.movie-screen::after { position: absolute; inset: 0; border: 1px solid rgba(255,255,255,.07); content: ''; pointer-events: none; }
+.movie-caption { min-height: 32px; margin: 15px 0 0; color: var(--gold-bright); font-family: var(--serif); font-size: clamp(1rem, 2vw, 1.24rem); font-style: italic; text-align: center; }
+.movie-controls { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; margin-top: 16px; }
+.movie-control-buttons { display: flex; gap: 8px; }
+.movie-control-buttons .button { min-height: 42px; }
+.movie-progress { width: 100%; accent-color: var(--gold); cursor: pointer; }
+.movie-clock { min-width: 77px; color: #c9c4b5; font-size: .73rem; font-variant-numeric: tabular-nums; text-align: right; }
+.movie-options { display: flex; justify-content: center; margin-top: 17px; color: #c9c4b5; font-size: .75rem; }
+.movie-options label { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; }
+.movie-options input { accent-color: var(--gold); }
+@media (max-width: 600px) { .movie-section { padding: 74px 0 80px; } .movie-wrap { width: min(100% - 36px, 560px); } .movie-controls { grid-template-columns: 1fr auto; gap: 10px; } .movie-control-buttons { grid-column: 1 / -1; } .movie-control-buttons .button { flex: 1; } }
+</style>
 
 </head>
 <body>
@@ -243,6 +258,7 @@ h1 em, h2 em { color: var(--gold); font-weight: 400; }
         </button>
         <nav class="main-nav" id="main-nav" aria-label="Main navigation">
             <a href="#wishes">Wishes</a>
+            <a href="#christmas-movie">Christmas movie</a>
             <a href="#surprise">Little surprises</a>
             <a href="#make-a-card">Make a greeting</a>
             <a class="nav-cta" href="#make-a-card">Share some joy <span aria-hidden="true">↗</span></a>
@@ -359,6 +375,29 @@ h1 em, h2 em { color: var(--gold); font-weight: 400; }
                     <p class="music-status" id="music-status" role="status" aria-live="polite">Play a preview, download the WAV, or share it from your device.</p>
                     <a class="quiet-link" href="https://wa.me/?text=Merry%20Christmas!%20I%20made%20you%20an%20original%20Christmas%20tune.%20I%E2%80%99m%20sending%20the%20music%20file%20too." target="_blank" rel="noopener noreferrer">Open WhatsApp <span aria-hidden="true">↗</span></a>
                 </div>
+            </div>
+        </section>
+
+        <section class="movie-section" id="christmas-movie" aria-labelledby="movie-title">
+            <div class="movie-wrap">
+                <div class="section-heading">
+                    <p class="eyebrow">A little film made just for you</p>
+                    <h2 id="movie-title">The night the stars<br><em>came home.</em></h2>
+                    <p>A tiny Christmas story about a quiet town, one bright star, and a little kindness shared.</p>
+                </div>
+                <div class="movie-screen">
+                    <canvas id="christmas-movie-canvas" width="960" height="540" role="img" aria-label="Animated Christmas night in a snowy village"></canvas>
+                </div>
+                <p class="movie-caption" id="movie-caption" aria-live="polite">A winter night settles softly over the village.</p>
+                <div class="movie-controls">
+                    <div class="movie-control-buttons">
+                        <button class="button button-gold" id="movie-play" type="button">▶ Play film</button>
+                        <button class="button button-outline" id="movie-restart" type="button">↻ Start again</button>
+                    </div>
+                    <input class="movie-progress" id="movie-progress" type="range" min="0" max="36000" value="0" step="100" aria-label="Move through the Christmas film">
+                    <span class="movie-clock" id="movie-clock">0:00 / 0:36</span>
+                </div>
+                <div class="movie-options"><label><input id="movie-soundtrack" type="checkbox"> Play “Winter Lights” as the soundtrack</label></div>
             </div>
         </section>
 
@@ -620,6 +659,292 @@ musicShareButton.addEventListener('click', async () => {
         musicStatus.textContent = 'The WAV is downloading. Open WhatsApp, choose a chat, and attach “winter-lights-original.wav” from Downloads.';
     }
 });
+
+const filmCanvas = document.querySelector('#christmas-movie-canvas');
+const filmContext = filmCanvas.getContext('2d');
+const filmPlay = document.querySelector('#movie-play');
+const filmRestart = document.querySelector('#movie-restart');
+const filmProgress = document.querySelector('#movie-progress');
+const filmClock = document.querySelector('#movie-clock');
+const filmCaption = document.querySelector('#movie-caption');
+const filmSoundtrack = document.querySelector('#movie-soundtrack');
+const filmDuration = 36;
+let filmTime = 0;
+let filmPlaying = false;
+let filmFrame = 0;
+let filmLastTick = 0;
+let currentFilmCaption = '';
+const filmStars = Array.from({ length: 95 }, (_, index) => ({
+    x: (index * 197 + 31) % 960,
+    y: (index * 113 + 17) % 360,
+    radius: .8 + (index % 4) * .45,
+    phase: index * 1.7
+}));
+const filmSnow = Array.from({ length: 95 }, (_, index) => ({
+    x: (index * 149 + 41) % 960,
+    y: (index * 83 + 29) % 540,
+    radius: 1 + (index % 4) * .65,
+    speed: 12 + (index % 9) * 3,
+    drift: Math.sin(index * 4.1) * 9
+}));
+const filmScenes = [
+    [0, 6, 'A winter night settles softly over the village.'],
+    [6, 12, 'A little star lights a path across the sky.'],
+    [12, 21, 'A sleigh full of cheer sails over the rooftops.'],
+    [21, 28, 'The brightest gift is the joy we share.'],
+    [28, 36, 'May a little light find its way to every home.']
+];
+
+function drawFilmHouse(x, y, scale, color, glow) {
+    filmContext.save();
+    filmContext.translate(x, y);
+    filmContext.scale(scale, scale);
+    filmContext.fillStyle = color;
+    filmContext.fillRect(0, 28, 105, 90);
+    filmContext.beginPath();
+    filmContext.moveTo(-12, 30);
+    filmContext.lineTo(52, -26);
+    filmContext.lineTo(116, 30);
+    filmContext.closePath();
+    filmContext.fillStyle = '#263446';
+    filmContext.fill();
+    filmContext.fillStyle = '#f5d485';
+    filmContext.shadowColor = '#f5c96b';
+    filmContext.shadowBlur = 18;
+    filmContext.fillRect(15, 53, 22, 27);
+    filmContext.fillRect(67, 53, 22, 27);
+    filmContext.shadowBlur = 0;
+    filmContext.fillStyle = '#694834';
+    filmContext.fillRect(42, 75, 22, 43);
+    filmContext.fillStyle = '#fff5df';
+    filmContext.fillRect(-6, 28, 116, 5);
+    if (glow) {
+        filmContext.fillStyle = '#d88766';
+        filmContext.fillRect(8, 39, 8, 9);
+        filmContext.fillStyle = '#e9c36f';
+        filmContext.fillRect(90, 39, 8, 9);
+    }
+    filmContext.restore();
+}
+
+function drawFilmTree(x, base, scale, time) {
+    filmContext.save();
+    filmContext.translate(x, base);
+    filmContext.scale(scale, scale);
+    filmContext.fillStyle = '#67452e';
+    filmContext.fillRect(-8, -22, 16, 25);
+    for (let layer = 0; layer < 4; layer++) {
+        const y = -42 - layer * 39;
+        const half = 47 - layer * 8;
+        filmContext.beginPath();
+        filmContext.moveTo(0, y - 64);
+        filmContext.lineTo(-half, y + 15);
+        filmContext.lineTo(half, y + 15);
+        filmContext.closePath();
+        filmContext.fillStyle = layer % 2 ? '#286048' : '#327254';
+        filmContext.fill();
+    }
+    for (let light = 0; light < 18; light++) {
+        const y = -44 - (light % 6) * 36;
+        const xLight = Math.sin(light * 2.4) * (37 - (light % 6) * 5);
+        filmContext.globalAlpha = .68 + .32 * Math.sin(time * 4 + light);
+        filmContext.beginPath();
+        filmContext.arc(xLight, y, 3.2, 0, Math.PI * 2);
+        filmContext.fillStyle = ['#f3d37e', '#e58a76', '#b7d4a0'][light % 3];
+        filmContext.shadowColor = filmContext.fillStyle;
+        filmContext.shadowBlur = 12;
+        filmContext.fill();
+    }
+    filmContext.globalAlpha = 1;
+    filmContext.shadowColor = '#f4d686';
+    filmContext.shadowBlur = 17;
+    filmContext.font = '32px serif';
+    filmContext.textAlign = 'center';
+    filmContext.fillStyle = '#f5d98b';
+    filmContext.fillText('✦', 0, -180);
+    filmContext.restore();
+}
+
+function drawFilm() {
+    const ctx = filmContext;
+    const t = filmTime;
+    const sky = ctx.createLinearGradient(0, 0, 0, 540);
+    sky.addColorStop(0, '#101a35');
+    sky.addColorStop(.63, t > 27 ? '#61424a' : '#293c58');
+    sky.addColorStop(1, '#d4a478');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 960, 540);
+
+    filmStars.forEach((star) => {
+        ctx.globalAlpha = .35 + .65 * Math.abs(Math.sin(t * .7 + star.phase));
+        ctx.fillStyle = '#fff1cb';
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+        ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    const moonGlow = ctx.createRadialGradient(760, 125, 5, 760, 125, 110);
+    moonGlow.addColorStop(0, 'rgba(255,230,174,.22)');
+    moonGlow.addColorStop(1, 'rgba(255,230,174,0)');
+    ctx.fillStyle = moonGlow;
+    ctx.fillRect(630, 0, 260, 260);
+    ctx.beginPath();
+    ctx.arc(760, 125, 34, 0, Math.PI * 2);
+    ctx.fillStyle = '#f8e9c9';
+    ctx.shadowColor = '#ffe4ae';
+    ctx.shadowBlur = 35;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    drawFilmHouse(92, 317, 1, '#744c4b', t > 21);
+    drawFilmHouse(257, 350, .78, '#496175', t > 21);
+    drawFilmHouse(700, 321, 1.08, '#755349', t > 21);
+    drawFilmHouse(835, 362, .72, '#5e526b', t > 21);
+
+    ctx.fillStyle = '#d9e3df';
+    ctx.beginPath();
+    ctx.moveTo(0, 405);
+    ctx.quadraticCurveTo(180, 364, 350, 412);
+    ctx.quadraticCurveTo(560, 462, 760, 390);
+    ctx.quadraticCurveTo(865, 370, 960, 405);
+    ctx.lineTo(960, 540);
+    ctx.lineTo(0, 540);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#eef0e8';
+    ctx.fillRect(0, 458, 960, 82);
+
+    drawFilmTree(500, 449, 1.05, t);
+    if (t > 21) {
+        for (let gift = 0; gift < 5; gift++) {
+            const x = 415 + gift * 39;
+            const y = 448 + (gift % 2) * 6;
+            ctx.fillStyle = ['#b95649', '#d2a554', '#51836a'][gift % 3];
+            ctx.fillRect(x, y, 29, 25);
+            ctx.fillStyle = '#f0d892';
+            ctx.fillRect(x + 12, y, 5, 25);
+            ctx.fillRect(x, y + 8, 29, 4);
+        }
+    }
+
+    if (t >= 9 && t <= 25) {
+        const progress = (t - 9) / 16;
+        const sleighX = -160 + progress * 1280;
+        const sleighY = 205 + Math.sin(progress * Math.PI * 5) * 18;
+        ctx.save();
+        ctx.font = '52px serif';
+        ctx.textAlign = 'left';
+        ctx.shadowColor = '#f5d37b';
+        ctx.shadowBlur = 23;
+        ctx.fillStyle = '#f5d37b';
+        ctx.globalAlpha = Math.min(1, progress * 5, (1 - progress) * 5);
+        ctx.fillText('🦌 🛷 🎅', sleighX, sleighY);
+        ctx.restore();
+        ctx.globalAlpha = .48;
+        const trail = ctx.createLinearGradient(sleighX - 60, sleighY, sleighX + 15, sleighY);
+        trail.addColorStop(0, 'rgba(246,211,130,0)');
+        trail.addColorStop(1, 'rgba(246,211,130,.75)');
+        ctx.fillStyle = trail;
+        ctx.fillRect(sleighX - 70, sleighY - 5, 95, 2);
+        ctx.globalAlpha = 1;
+    }
+
+    filmSnow.forEach((flake) => {
+        const y = (flake.y + t * flake.speed) % 550;
+        const x = (flake.x + Math.sin(t * .6 + flake.y) * 12 + 960) % 960;
+        ctx.globalAlpha = .4 + (flake.radius / 7);
+        ctx.beginPath();
+        ctx.arc(x, y, flake.radius, 0, Math.PI * 2);
+        ctx.fillStyle = '#fffaf0';
+        ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    const scene = filmScenes.find((item) => t >= item[0] && t < item[1]) || filmScenes[filmScenes.length - 1];
+    if (currentFilmCaption !== scene[2]) {
+        currentFilmCaption = scene[2];
+        filmCaption.textContent = currentFilmCaption;
+    }
+    filmClock.textContent = `${formatMusicTime(t)} / 0:36`;
+    filmProgress.value = String(Math.round(t * 1000));
+}
+
+function finishFilm() {
+    filmPlaying = false;
+    filmTime = filmDuration;
+    cancelAnimationFrame(filmFrame);
+    filmPlay.textContent = '↻ Watch again';
+    if (filmSoundtrack.checked) holidayAudio.pause();
+    drawFilm();
+}
+
+function animateFilm(timestamp) {
+    if (!filmPlaying) return;
+    if (filmLastTick) filmTime += Math.min(.08, (timestamp - filmLastTick) / 1000);
+    filmLastTick = timestamp;
+    if (filmTime >= filmDuration) {
+        finishFilm();
+        return;
+    }
+    drawFilm();
+    filmFrame = requestAnimationFrame(animateFilm);
+}
+
+filmPlay.addEventListener('click', async () => {
+    if (filmPlaying) {
+        filmPlaying = false;
+        cancelAnimationFrame(filmFrame);
+        filmLastTick = 0;
+        filmPlay.textContent = '▶ Resume film';
+        if (filmSoundtrack.checked) holidayAudio.pause();
+        return;
+    }
+    if (filmTime >= filmDuration) filmTime = 0;
+    filmPlaying = true;
+    filmPlay.textContent = '⏸ Pause film';
+    filmLastTick = 0;
+    if (filmSoundtrack.checked) {
+        try {
+            holidayAudio.currentTime = filmTime % holidayAudio.duration || 0;
+            holidayAudio.loop = true;
+            await holidayAudio.play();
+        } catch (error) {
+            filmSoundtrack.checked = false;
+            filmCaption.textContent = 'The film is playing. The optional soundtrack could not start.';
+        }
+    }
+    filmFrame = requestAnimationFrame(animateFilm);
+});
+filmRestart.addEventListener('click', () => {
+    cancelAnimationFrame(filmFrame);
+    filmPlaying = false;
+    filmTime = 0;
+    filmLastTick = 0;
+    filmPlay.textContent = '▶ Play film';
+    if (filmSoundtrack.checked) holidayAudio.pause();
+    drawFilm();
+});
+filmProgress.addEventListener('input', () => {
+    filmTime = Number(filmProgress.value) / 1000;
+    filmLastTick = 0;
+    drawFilm();
+});
+filmSoundtrack.addEventListener('change', async () => {
+    if (!filmPlaying) return;
+    if (filmSoundtrack.checked) {
+        try {
+            holidayAudio.loop = true;
+            await holidayAudio.play();
+        } catch (error) {
+            filmSoundtrack.checked = false;
+            filmCaption.textContent = 'The film is playing without music. The soundtrack could not start.';
+        }
+    } else {
+        holidayAudio.pause();
+    }
+});
+drawFilm();
 
 const canvas = document.querySelector('.snowfall');
 const context = canvas.getContext('2d');
